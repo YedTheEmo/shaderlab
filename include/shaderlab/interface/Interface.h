@@ -25,6 +25,11 @@ struct VertexAttribute {
   uint32_t location = 0;
   uint32_t offsetBytes = 0;
   uint32_t sizeBytes = 0;
+
+  bool operator==(const VertexAttribute &other) const {
+    return location == other.location && offsetBytes == other.offsetBytes &&
+           sizeBytes == other.sizeBytes;
+  }
 };
 
 /// Descriptor binding of the shaderlab environment block.

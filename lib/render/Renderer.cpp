@@ -97,10 +97,11 @@ Renderer::~Renderer() {
   destroyDescriptorSetLayout();
   destroySwapchain();
   destroyRenderPass();
-  destroyDevice();
-  destroyInstance();
   if (surface && instance)
     vkDestroySurfaceKHR(instance, surface, nullptr);
+  surface = VK_NULL_HANDLE;
+  destroyDevice();
+  destroyInstance();
 }
 
 VKAPI_ATTR VkBool32 VKAPI_CALL Renderer::debugCallback(
@@ -164,9 +165,52 @@ Expected<std::unique_ptr<Renderer>> Renderer::create(Options options) {
   return r;
 }
 
+void Renderer::setReloadHook(ReloadHook hook) {
+  reloadHook = std::move(hook);
+}
+
+Error Renderer::setProgram(compile::CompiledProgram program,
+                           interface::ProgramInterface interface) {
+  Error err = checkVk(vkDeviceWaitIdle(device), "vkDeviceWaitIdle");
+  if (err)
+    return err;
+
+  bool interfaceChanged =
+      interface.vertexStrideBytes != options.interface.vertexStrideBytes ||
+      interface.environment.set != options.interface.environment.set ||
+      interface.environment.binding != options.interface.environment.binding ||
+      interface.environment.sizeBytes !=
+          options.interface.environment.sizeBytes ||
+      interface.vertexAttributes != options.interface.vertexAttributes;
+
+  destroyPipeline();
+  if (interfaceChanged) {
+    destroyResources();
+    destroyDescriptorSetLayout();
+    options.interface = std::move(interface);
+    err = createDescriptorSetLayout();
+    if (err)
+      return err;
+    err = createResources();
+    if (err)
+      return err;
+  }
+  options.program = std::move(program);
+  return createPipeline();
+}
+
 Error Renderer::run() {
   while (!win->shouldClose()) {
     win->pollEvents();
+
+    if (reloadHook) {
+      Error reloadError = reloadHook();
+      if (reloadError) {
+        std::cerr << "shaderlab: reload failed: " << reloadError.errorMessage()
+                  << "\n";
+        return reloadError;
+      }
+    }
 
     uint32_t width = win->getWidth();
     uint32_t height = win->getHeight();

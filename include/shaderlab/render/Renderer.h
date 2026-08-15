@@ -20,6 +20,7 @@
 #include <vulkan/vulkan.h>
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -31,6 +32,11 @@ struct Options {
   interface::ProgramInterface interface;
 };
 
+/// Invoked once per frame when set. Returns an Error only when the renderer
+/// can no longer present (a failed pipeline swap); ordinary reload failures
+/// are reported by the hook itself and keep the last-good program running.
+using ReloadHook = std::function<Error()>;
+
 class Renderer {
 public:
   ~Renderer();
@@ -41,8 +47,18 @@ public:
   /// Creates the window, Vulkan instance/device/swapchain, and pipeline.
   static Expected<std::unique_ptr<Renderer>> create(Options options);
 
-  /// Runs the render loop until the window is closed.
+  /// Runs the render loop until the window is closed. When a reload hook is
+  /// set it is invoked once per iteration.
   Error run();
+
+  /// Installs \p Hook to be invoked each frame of the render loop.
+  void setReloadHook(ReloadHook hook);
+
+  /// Replaces the compiled program. When \p Interface differs from the current
+  /// one the descriptor layout and resources are rebuilt as well; otherwise
+  /// only the pipeline is swapped.
+  Error setProgram(compile::CompiledProgram program,
+                   interface::ProgramInterface interface);
 
 private:
   Renderer();
@@ -97,6 +113,8 @@ private:
   };
 
   Options options;
+
+  ReloadHook reloadHook;
 
   std::unique_ptr<window::Window> win;
   runtime::Clock clock;

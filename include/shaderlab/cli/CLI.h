@@ -26,6 +26,9 @@ struct Options {
   /// Present fullscreen (default is windowed).
   bool fullscreen = false;
 
+  /// Recompile and reload the shaders when the source files change.
+  bool watch = false;
+
   /// Optional explicit path to the slangc executable.
   std::string slangcPath;
 

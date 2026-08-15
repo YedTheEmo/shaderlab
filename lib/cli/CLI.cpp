@@ -21,6 +21,8 @@ Expected<Options> parse(int argc, char **argv) {
       result.fullscreen = true;
     } else if (arg == "--windowed") {
       result.fullscreen = false;
+    } else if (arg == "--watch") {
+      result.watch = true;
     } else if (arg == "--slangc") {
       if (i + 1 >= argc)
         return makeError("shaderlab: option '--slangc' requires a path "

@@ -66,6 +66,24 @@ void registerCliTests(std::vector<test::TestCase> &tests) {
                      EXPECT_TRUE(!result);
                    }});
 
+  tests.push_back({"cli.watch", []() {
+                     const char *args[] = {"shaderlab", "--run", "--watch"};
+                     Expected<cli::Options> result =
+                         cli::parse(3, const_cast<char **>(args));
+                     EXPECT_TRUE(result);
+                     if (result)
+                       EXPECT_TRUE(result->watch);
+                   }});
+
+  tests.push_back({"cli.no-watch-by-default", []() {
+                     const char *args[] = {"shaderlab", "--run"};
+                     Expected<cli::Options> result =
+                         cli::parse(2, const_cast<char **>(args));
+                     EXPECT_TRUE(result);
+                     if (result)
+                       EXPECT_TRUE(!result->watch);
+                   }});
+
   tests.push_back({"cli.help", []() {
                      const char *args[] = {"shaderlab", "--help"};
                      Expected<cli::Options> result =

@@ -11,10 +11,13 @@
 #include "shaderlab/discovery/Discovery.h"
 #include "shaderlab/interface/Interface.h"
 #include "shaderlab/render/Renderer.h"
+#include "shaderlab/watch/Watch.h"
 #include "shaderlab/window/Window.h"
 
+#include <chrono>
 #include <iostream>
 #include <string>
+#include <vector>
 
 using namespace shaderlab;
 
@@ -34,6 +37,8 @@ void printUsage() {
       << "options:\n"
       << "  --windowed     present in a window (default)\n"
       << "  --fullscreen   present fullscreen\n"
+      << "  --watch        recompile and reload the shaders when the source "
+         "files change\n"
       << "  --slangc PATH  path to the slangc executable\n"
       << "  --help, -h     show this help\n"
       << "\n"
@@ -87,7 +92,7 @@ int main(int Argc, char **Argv) {
   std::cout << "shaderlab: compiling "
             << (program->vertexSource.empty() ? "<default vertex shader>"
                                               : program->vertexSource)
-            << " + " << program->fragmentSource << "\n";
+            << " + " << program->fragmentSource << std::endl;
 
   compile::Options compileOptions;
   compileOptions.slangcPath = *slangc;
@@ -119,7 +124,102 @@ int main(int Argc, char **Argv) {
   }
 
   std::cout << "shaderlab: rendering; close the window or press the close "
-               "button to exit\n";
+               "button to exit\n"
+            << std::flush;
+  if (parsed->watch) {
+    std::vector<watch::FileStamp> baseline;
+    std::vector<watch::FileStamp> pendingSnapshot;
+    bool baselineTaken = false;
+    bool pending = false;
+    std::chrono::steady_clock::time_point pendingSince{};
+    std::chrono::steady_clock::time_point lastReload{};
+
+    (*renderer)->setReloadHook([&]() -> Error {
+      Expected<discovery::Program> current =
+          discovery::discover(parsed->projectDirectory);
+      if (!current) {
+        logError(current.takeError());
+        baseline.clear();
+        baselineTaken = false;
+        pending = false;
+        return Error::success();
+      }
+
+      std::vector<std::string> paths;
+      if (!current->vertexSource.empty())
+        paths.push_back(current->vertexSource);
+      paths.push_back(current->fragmentSource);
+
+      auto now = std::chrono::steady_clock::now();
+      std::vector<watch::FileStamp> stamps = watch::snapshot(paths);
+
+      // Establish the baseline on the first poll so it comes from the same
+      // discovery pass as every comparison.
+      if (!baselineTaken) {
+        baseline = stamps;
+        baselineTaken = true;
+        return Error::success();
+      }
+
+      if (!pending && !watch::changed(baseline, stamps))
+        return Error::success();
+
+      if (!pending) {
+        pendingSnapshot = std::move(stamps);
+        pending = true;
+        pendingSince = now;
+        return Error::success();
+      }
+
+      if (watch::changed(pendingSnapshot, stamps)) {
+        pendingSnapshot = std::move(stamps);
+        pendingSince = now;
+        return Error::success();
+      }
+
+      // Require the change to have persisted for a while so a multi-step save
+      // is not compiled mid-write.
+      if (now - pendingSince < std::chrono::milliseconds(150))
+        return Error::success();
+
+      // Cap the reload rate so a burst of edits compiles at most every 500ms.
+      if (lastReload.time_since_epoch().count() != 0 &&
+          now - lastReload < std::chrono::milliseconds(500)) {
+        baseline = std::move(stamps);
+        pending = false;
+        return Error::success();
+      }
+      lastReload = now;
+      pending = false;
+      baseline = std::move(stamps);
+
+      std::cout << "shaderlab: change detected; recompiling..." << std::endl;
+      compile::Options compileOptions;
+      compileOptions.slangcPath = *slangc;
+      Expected<compile::CompiledProgram> compiled =
+          compile::compileProgram(*current, compileOptions);
+      if (!compiled) {
+        logError(compiled.takeError());
+        std::cerr << "shaderlab: keeping previous program; fix the shader to "
+                     "reload\n";
+        return Error::success();
+      }
+
+      Expected<interface::ProgramInterface> progInterface =
+          interface::infer(*compiled);
+      if (!progInterface) {
+        logError(progInterface.takeError());
+        return Error::success();
+      }
+
+      Error err = (*renderer)->setProgram(std::move(*compiled),
+                                          std::move(*progInterface));
+      if (err)
+        return err;
+      std::cout << "shaderlab: shaders reloaded\n" << std::flush;
+      return Error::success();
+    });
+  }
   Error runError = (*renderer)->run();
   if (runError) {
     logError(runError);

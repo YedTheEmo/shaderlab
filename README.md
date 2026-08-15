@@ -51,6 +51,7 @@ Options:
 | ---------------- | ------------------------------------ |
 | `--windowed`     | present in a window (default)        |
 | `--fullscreen`   | present fullscreen                   |
+| `--watch`        | recompile and reload shaders when the source files change |
 | `--slangc PATH`  | path to the slangc executable        |
 | `--help`, `-h`   | show help                            |
 
@@ -96,6 +97,16 @@ offset 8, `frame` at offset 12. `time` is the elapsed seconds since the runtime
 clock started and `frame` is the frame counter; both begin at 0 and increase
 monotonically.
 
+## Hot reload
+
+With `--watch`, shaderlab polls the discovered shader sources each frame and
+recompiles them through slangc when a file is saved. On success the graphics
+pipeline is swapped live — `time` and `frame` continue uninterrupted. When a
+compile fails, the error is reported on the terminal and the last-good program
+keeps rendering, so a broken save never blanks the window. The sources are
+re-discovered after each change, so adding or removing a `vertex.slang` mid-run
+is picked up as well.
+
 ## Tests
 
 Unit tests cover the CLI, source discovery, shader compilation, and process
@@ -117,6 +128,7 @@ include/shaderlab/         public headers
   render/                  Vulkan rendering
   runtime/                 application runtime (window/clock)
   Support/                 generic support (error handling, processes)
+  watch/                   file-change detection (--watch hot reload)
   window/                  windowing (SDL3)
 lib/                       library implementations (one subdirectory per module)
 tools/shaderlab/           the shaderlab executable

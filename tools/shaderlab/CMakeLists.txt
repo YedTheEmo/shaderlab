@@ -8,6 +8,7 @@ target_link_libraries(shaderlab
     shaderlab_render
     shaderlab_runtime
     shaderlab_window
+    shaderlab_watch
     Vulkan::Vulkan)
 
 add_custom_command(TARGET shaderlab POST_BUILD

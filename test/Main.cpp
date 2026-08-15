@@ -8,6 +8,7 @@ void registerCliTests(std::vector<shaderlab::test::TestCase> &tests);
 void registerDiscoveryTests(std::vector<shaderlab::test::TestCase> &tests);
 void registerCompileTests(std::vector<shaderlab::test::TestCase> &tests);
 void registerProcessTests(std::vector<shaderlab::test::TestCase> &tests);
+void registerWatchTests(std::vector<shaderlab::test::TestCase> &tests);
 
 int main() {
   std::vector<shaderlab::test::TestCase> &tests = shaderlab::test::registry();
@@ -15,6 +16,7 @@ int main() {
   registerDiscoveryTests(tests);
   registerCompileTests(tests);
   registerProcessTests(tests);
+  registerWatchTests(tests);
 
   for (shaderlab::test::TestCase &test : tests) {
     try {

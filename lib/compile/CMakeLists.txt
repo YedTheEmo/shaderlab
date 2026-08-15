@@ -1,0 +1,2 @@
+shaderlab_add_library(compile Compile.cpp)
+target_link_libraries(shaderlab_compile PUBLIC shaderlab_discovery shaderlab_Support)

@@ -1,0 +1,13 @@
+# Build artifacts
+build/
+
+# MSVC artifacts
+*.obj
+*.lib
+*.exe
+*.pdb
+*.ilk
+
+# Editors
+.vscode/
+.idea/

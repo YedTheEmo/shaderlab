@@ -1,0 +1,8 @@
+add_subdirectory(Support)
+add_subdirectory(cli)
+add_subdirectory(discovery)
+add_subdirectory(compile)
+add_subdirectory(interface)
+add_subdirectory(runtime)
+add_subdirectory(window)
+add_subdirectory(render)

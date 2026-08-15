@@ -1,0 +1,7 @@
+Checks: >-
+  clang-analyzer-*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters
+WarningsAsErrors: ''
+HeaderFilterRegex: '.*[/\\]development[/\\]shaderlab[/\\](include|lib|tools|test)[/\\].*'
+FormatStyle: none

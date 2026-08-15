@@ -1,0 +1,2 @@
+shaderlab_add_library(interface Interface.cpp)
+target_link_libraries(shaderlab_interface PUBLIC shaderlab_compile)

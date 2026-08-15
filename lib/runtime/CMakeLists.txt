@@ -1,0 +1,2 @@
+shaderlab_add_library(runtime Runtime.cpp)
+target_link_libraries(shaderlab_runtime PUBLIC shaderlab_Support)

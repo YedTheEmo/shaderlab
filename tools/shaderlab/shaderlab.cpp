@@ -133,24 +133,40 @@ int main(int Argc, char **Argv) {
     bool pending = false;
     std::chrono::steady_clock::time_point pendingSince{};
     std::chrono::steady_clock::time_point lastReload{};
+    std::chrono::steady_clock::time_point missingSince{};
+    bool missingReported = false;
 
     (*renderer)->setReloadHook([&]() -> Error {
+      auto now = std::chrono::steady_clock::now();
+
       Expected<discovery::Program> current =
           discovery::discover(parsed->projectDirectory);
       if (!current) {
-        logError(current.takeError());
-        baseline.clear();
-        baselineTaken = false;
+        // The sources are transiently unavailable while an editor replaces
+        // them. Keep the baseline so the completed save is detected on
+        // recovery, and report the failure at most once per episode, only
+        // after it has persisted for a while.
+        if (missingSince.time_since_epoch().count() == 0)
+          missingSince = now;
+        bool report = !missingReported &&
+                      now - missingSince >= std::chrono::milliseconds(500);
+        if (report) {
+          missingReported = true;
+          logError(current.takeError());
+        } else {
+          (void)current.takeError();
+        }
         pending = false;
         return Error::success();
       }
+      missingSince = {};
+      missingReported = false;
 
       std::vector<std::string> paths;
       if (!current->vertexSource.empty())
         paths.push_back(current->vertexSource);
       paths.push_back(current->fragmentSource);
 
-      auto now = std::chrono::steady_clock::now();
       std::vector<watch::FileStamp> stamps = watch::snapshot(paths);
 
       // Establish the baseline on the first poll so it comes from the same
@@ -182,16 +198,25 @@ int main(int Argc, char **Argv) {
       if (now - pendingSince < std::chrono::milliseconds(150))
         return Error::success();
 
+      // Re-verify the sources are still quiescent right before compiling, so
+      // a writer that pauses mid-save is never read in a partial state.
+      std::vector<watch::FileStamp> settled = watch::snapshot(paths);
+      if (watch::changed(pendingSnapshot, settled)) {
+        pendingSnapshot = std::move(settled);
+        pendingSince = now;
+        return Error::success();
+      }
+
       // Cap the reload rate so a burst of edits compiles at most every 500ms.
       if (lastReload.time_since_epoch().count() != 0 &&
           now - lastReload < std::chrono::milliseconds(500)) {
-        baseline = std::move(stamps);
+        baseline = std::move(settled);
         pending = false;
         return Error::success();
       }
       lastReload = now;
       pending = false;
-      baseline = std::move(stamps);
+      baseline = std::move(settled);
 
       std::cout << "shaderlab: change detected; recompiling..." << std::endl;
       compile::Options compileOptions;
